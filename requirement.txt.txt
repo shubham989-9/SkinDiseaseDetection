@@ -1,0 +1,7 @@
+requirement
+
+tensorflow
+keras
+numpy
+pillow
+tkinter
