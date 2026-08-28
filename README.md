@@ -1,36 +1,46 @@
-# 🩺 DermaScan AI — Advanced Skin Disease Detection System
+# 🩺 DermaScan AI — Advanced Skin Disease Detection Platform
 
-[![Python 3.13](https://img.shields.io/badge/Python-3.13%2B-blue.svg)](https://www.python.org/)
-[![TensorFlow 2.x](https://img.shields.io/badge/TensorFlow-2.x-orange.svg)](https://tensorflow.org/)
-[![Keras 3](https://img.shields.io/badge/Keras-3.x-red.svg)](https://keras.io/)
-[![Flask Web App](https://img.shields.io/badge/Frontend-Flask%20%2B%20Glassmorphism-cyan.svg)](http://127.0.0.1:5000)
+<div align="center">
 
-An intelligent, state-of-the-art **Dermatological Screening & Classification System** powered by Deep Learning (**MobileNetV2 Transfer Learning**). The system analyzes high-resolution dermal photographs to classify skin lesions into 7 distinct disease categories with real-time confidence scores and comprehensive clinical guidance.
+[![Live Demo](https://img.shields.io/badge/🚀_LIVE_WEB_APP-CLICK_HERE_TO_TEST-00f2fe?style=for-the-badge&logo=googlechrome&logoColor=black)](https://skindiseasedetection-15t6.onrender.com/)
+[![Render Live](https://img.shields.io/badge/Render-Online%20%26%20Live-10b981?style=for-the-badge&logo=render)](https://skindiseasedetection-15t6.onrender.com/)
+
+[![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![TensorFlow Lite](https://img.shields.io/badge/TensorFlow-Lite%20Engine-FF6F00?style=flat-square&logo=tensorflow&logoColor=white)](https://tensorflow.org/)
+[![Flask](https://img.shields.io/badge/Frontend-Flask%20%2B%20Glassmorphism-000000?style=flat-square&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
+
+### 🌐 **Live Website Link:**  
+👉 **[https://skindiseasedetection-15t6.onrender.com/](https://skindiseasedetection-15t6.onrender.com/)** 👈
+
+*An intelligent, neural AI-powered dermatological screening & classification system using MobileNetV2 Deep Learning architecture.*
+
+</div>
 
 ---
 
-## 🌟 Key Features
+## 🌟 Overview
 
-### 🖥️ 1. Ultra-Modern Web Application (`app.py`)
-- **🎨 Glassmorphic Cyber-Medical UI**: Sleek dark/light theme switchable interface with luminous medical accents and fluid micro-animations.
-- **📁 Multi-Modal Input**:
-  - Drag-and-drop file uploader with animated radar scan laser effect.
-  - **Live Webcam Capture** with crosshair targeting box.
-  - **1-Click Clinical Benchmark Samples** (Acne, Eczema, Melanoma, Psoriasis, Vitiligo, Fungal Infection, Normal Skin).
-- **📊 Real-time AI Diagnostics**:
-  - Animated SVG radial confidence gauge.
-  - Multi-class probability breakdown across all 7 disease categories.
-- **🩺 Clinical Knowledge Engine**:
-  - Detailed condition description and pathology.
-  - Symptom breakdown and clinical precautions.
-  - Urgency risk indicator and doctor consultation guidance.
-- **📄 Printable Clinical Summary Report**: One-click generation of print/PDF ready diagnostic summary.
-- **🕒 Local Session Scan History**: Keep track of prior scans and review previous results with instant recall.
-- **📖 Built-in Disease Encyclopedia & Model Architecture Visualizer**.
+**DermaScan AI** is a state-of-the-art Deep Learning system capable of classifying skin lesions across **7 clinical categories** in real-time. Built with a modern **Glassmorphic Cyber-Medical UI**, it features live webcam capture, drag-and-drop analysis, 1-click test benchmarks, and automated printable clinical summary reports.
 
-### 💻 2. Modern Desktop GUI (`gui_modern.py`)
-- Standalone desktop client built using `ttkbootstrap` with dark medical styling.
-- Real-time progress bars, image preview canvas, and tabbed clinical insights.
+---
+
+## ✨ Key Features
+
+- 🎨 **Ultra-Modern Glassmorphic UI**: Sleek dark and light theme toggle with glowing medical accents, radial confidence gauges, and micro-animations.
+- 📁 **3 Dermal Acquisition Modes**:
+  - **Drag & Drop Upload Zone** with animated scanning laser.
+  - **Live Webcam Mode** (`getUserMedia`) with skin alignment crosshairs and snapshot capture.
+  - **1-Click Clinical Benchmark Library** (Test with real sample photos in 1 click).
+- 📊 **Multi-Class Confidence Breakdown**: Real-time animated probability distribution across all 7 disease categories.
+- 🩺 **Comprehensive Clinical Knowledge Engine**:
+  - Detailed pathology description.
+  - Common clinical symptoms list.
+  - Recommended precautions & skincare guidelines.
+  - Urgency risk indicator & dermatologist follow-up guidance.
+- 📄 **Printable Clinical Summary Report**: One-click generation of patient diagnosis summary (Print / PDF ready).
+- 🕒 **Session Scan History**: Local gallery of previous scans with instant recall.
+- 📖 **Built-in Disease Encyclopedia & AI Model Architecture Visualizer Modals**.
 
 ---
 
@@ -48,7 +58,7 @@ An intelligent, state-of-the-art **Dermatological Screening & Classification Sys
 
 ---
 
-## 🔬 Model Architecture & Neural Pipeline
+## 🔬 Deep Learning Neural Pipeline
 
 ```
 [Input Image (224×224×3 RGB)]
@@ -71,27 +81,28 @@ An intelligent, state-of-the-art **Dermatological Screening & Classification Sys
 
 ---
 
-## 🚀 Quick Start Guide
+## 🚀 How to Run Locally
 
-### 1. Install Dependencies
+### 1. Clone the Repository
+```bash
+git clone https://github.com/shubham989-9/SkinDiseaseDetection.git
+cd SkinDiseaseDetection
+```
+
+### 2. Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2. Run the Modern Web Dashboard (Recommended)
+### 3. Launch the Modern Web Dashboard
 ```bash
-py app.py
+python app.py
 ```
-Open your browser and navigate to: **[http://127.0.0.1:5000](http://127.0.0.1:5000)**
+Open your browser at: **`http://127.0.0.1:5000`**
 
-### 3. Run the Modern Desktop GUI
+### 4. Launch Desktop GUI (Optional)
 ```bash
-py gui_modern.py
-```
-
-### 4. Run the Classic Desktop GUI
-```bash
-py gui_predict_dark.py
+python gui_modern.py
 ```
 
 ---
@@ -100,31 +111,33 @@ py gui_predict_dark.py
 
 ```
 SkinDiseaseDetection/
-├── app.py                      # Flask Web Application Server & API
+├── app.py                      # Flask Server & AI Inference Engine
 ├── gui_modern.py               # Modern ttkbootstrap Desktop GUI
-├── gui_predict_dark.py         # Classic Tkinter GUI
-├── skin_disease_fixed.keras    # Optimized Deep Learning Model (MobileNetV2)
+├── gui_predict_dark.py         # Classic Tkinter Desktop GUI
+├── skin_disease_model.tflite   # Lightweight TFLite Model (2.7 MB)
+├── skin_disease_fixed.keras    # Full Keras Neural Model
 ├── requirements.txt            # Python Dependencies
+├── Procfile                    # Render / Cloud Web Service Config
+├── Dockerfile                  # Container Deployment Config
 ├── README.md                   # Documentation
 ├── static/
 │   ├── css/
 │   │   └── style.css           # Glassmorphic Medical Design System
 │   ├── js/
-│   │   └── app.js              # Client controller, webcam & animations
-│   └── samples/                # Benchmark test images for 1-click evaluation
-│       ├── acne.jpg
-│       ├── eczema.jpg
-│       ├── fungal.jpg
-│       ├── melanoma.jpg
-│       ├── normal.jpg
-│       ├── psoriasis.jpg
-│       └── vitiligo.jpg
+│   │   └── app.js              # Client Controller, Webcam & Charts
+│   └── samples/                # 7 Benchmark Clinical Reference Images
 └── templates/
-    └── index.html              # Modern Web Dashboard Template
+    └── index.html              # Modern Web Application Template
 ```
 
 ---
 
-## 👨‍💻 Developed By
-**Shubham Ugale**  
-*Machine Learning & Neural Diagnostics Project — 2026*
+## ⚠️ Clinical Disclaimer
+This application is developed for educational, academic screening, and research purposes. It is not an automated replacement for professional clinical pathology or dermatologist diagnosis.
+
+---
+
+<div align="center">
+  <b>Developed by Shubham Ugale</b><br>
+  <i>Machine Learning & Neural Diagnostics Project — 2026</i>
+</div>
