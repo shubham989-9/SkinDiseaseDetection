@@ -5,11 +5,13 @@ import numpy as np
 from PIL import Image
 from flask import Flask, render_template, request, jsonify
 
-# Environment setup for low-resource environments (Render Free Tier 512MB RAM)
+# Optimization flags for headless Linux containers (Render Free Tier)
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
 os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
 os.environ['OMP_NUM_THREADS'] = '1'
+os.environ['TF_NUM_INTRAOP_THREADS'] = '1'
+os.environ['TF_NUM_INTEROP_THREADS'] = '1'
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
@@ -167,75 +169,91 @@ DISEASE_METADATA = {
     }
 }
 
-# Ultra-Lightweight Predictor (Zero Heavy Imports, <25MB RAM)
-INTERPRETER = None
+# Unified Model Runner Engine
+MODEL_RUNNER = None
 
-def get_interpreter():
-    global INTERPRETER
-    if INTERPRETER is not None:
-        return INTERPRETER
-    
+def init_model_runner():
+    global MODEL_RUNNER
+    if MODEL_RUNNER is not None:
+        return MODEL_RUNNER
+
     tflite_path = "skin_disease_model.tflite"
-    if not os.path.exists(tflite_path):
-        return None
 
-    # Priority 1: tflite_runtime (Minimal standalone C library, zero TF overhead)
+    # 1. Try tflite_runtime (standalone)
     try:
         from tflite_runtime.interpreter import Interpreter
         interp = Interpreter(model_path=tflite_path, num_threads=1)
         interp.allocate_tensors()
-        INTERPRETER = interp
-        print("✅ Initialized TFLite via tflite-runtime (<20MB RAM)")
-        return INTERPRETER
-    except Exception:
-        pass
+        in_idx = interp.get_input_details()[0]['index']
+        out_idx = interp.get_output_details()[0]['index']
 
-    # Priority 2: ai_edge_litert
+        def _predict_tflite_runtime(arr):
+            interp.set_tensor(in_idx, arr)
+            interp.invoke()
+            return interp.get_tensor(out_idx)[0]
+
+        MODEL_RUNNER = _predict_tflite_runtime
+        print("✅ Active Predictor: tflite_runtime (Lightweight <20MB RAM)")
+        return MODEL_RUNNER
+    except Exception as e:
+        print(f"tflite_runtime not loaded: {e}")
+
+    # 2. Try ai_edge_litert
     try:
         from ai_edge_litert.interpreter import Interpreter
         interp = Interpreter(model_path=tflite_path, num_threads=1)
         interp.allocate_tensors()
-        INTERPRETER = interp
-        print("✅ Initialized TFLite via ai_edge_litert")
-        return INTERPRETER
-    except Exception:
-        pass
+        in_idx = interp.get_input_details()[0]['index']
+        out_idx = interp.get_output_details()[0]['index']
 
-    # Priority 3: tensorflow.lite.python.interpreter
+        def _predict_litert(arr):
+            interp.set_tensor(in_idx, arr)
+            interp.invoke()
+            return interp.get_tensor(out_idx)[0]
+
+        MODEL_RUNNER = _predict_litert
+        print("✅ Active Predictor: ai_edge_litert")
+        return MODEL_RUNNER
+    except Exception as e:
+        print(f"ai_edge_litert not loaded: {e}")
+
+    # 3. Try tensorflow.lite.python.interpreter
     try:
         from tensorflow.lite.python.interpreter import Interpreter
         interp = Interpreter(model_path=tflite_path, num_threads=1)
         interp.allocate_tensors()
-        INTERPRETER = interp
-        print("✅ Initialized TFLite via tensorflow.lite")
-        return INTERPRETER
-    except Exception:
-        pass
+        in_idx = interp.get_input_details()[0]['index']
+        out_idx = interp.get_output_details()[0]['index']
+
+        def _predict_tflite_tf(arr):
+            interp.set_tensor(in_idx, arr)
+            interp.invoke()
+            return interp.get_tensor(out_idx)[0]
+
+        MODEL_RUNNER = _predict_tflite_tf
+        print("✅ Active Predictor: tensorflow.lite")
+        return MODEL_RUNNER
+    except Exception as e:
+        print(f"tensorflow.lite not loaded: {e}")
+
+    # 4. Fallback to Keras model
+    try:
+        import keras
+        k_model = keras.models.load_model("skin_disease_fixed.keras", compile=False)
+
+        def _predict_keras(arr):
+            return k_model.predict(arr, verbose=0)[0]
+
+        MODEL_RUNNER = _predict_keras
+        print("✅ Active Predictor: Keras Model")
+        return MODEL_RUNNER
+    except Exception as e:
+        print(f"Keras model not loaded: {e}")
 
     return None
 
-# Pre-initialize interpreter at startup so first request has 0ms latency
-try:
-    get_interpreter()
-except Exception as e:
-    print("Warning during startup interpreter initialization:", e)
-
-def run_inference(image_tensor: np.ndarray) -> np.ndarray:
-    interp = get_interpreter()
-    if interp is not None:
-        in_details = interp.get_input_details()
-        out_details = interp.get_output_details()
-        interp.set_tensor(in_details[0]['index'], image_tensor)
-        interp.invoke()
-        return interp.get_tensor(out_details[0]['index'])[0]
-
-    # Fallback only if TFLite interpreter couldn't be created
-    try:
-        import keras
-        model = keras.models.load_model("skin_disease_fixed.keras", compile=False)
-        return model.predict(image_tensor, verbose=0)[0]
-    except Exception as e:
-        raise RuntimeError(f"Prediction engine initialization failed: {e}")
+# Pre-initialize model runner at startup
+init_model_runner()
 
 def preprocess_pil_image(img: Image.Image) -> np.ndarray:
     if img.mode != 'RGB':
@@ -253,7 +271,7 @@ def index():
 def health():
     return jsonify({
         "status": "healthy",
-        "tflite_loaded": INTERPRETER is not None,
+        "engine_ready": MODEL_RUNNER is not None,
         "classes_count": len(CLASS_NAMES)
     })
 
@@ -265,19 +283,23 @@ def get_disease_info():
 def get_model_info():
     return jsonify({
         "model_name": "DermaScan-MobileNetV2 Neural Network",
-        "architecture": "MobileNetV2 + Deep Dense Classifier (TFLite Optimized)",
+        "architecture": "MobileNetV2 + Deep Dense Classifier",
         "input_resolution": "224 x 224 x 3 (RGB)",
         "output_classes": CLASS_NAMES,
         "classes_count": len(CLASS_NAMES),
         "backbone": "Pre-trained ImageNet MobileNetV2 (1280 Features)",
         "classifier_head": "Dense(256, ReLU) -> Dropout(0.2) -> Dense(7, Softmax)",
-        "framework": "TensorFlow Lite Engine",
+        "framework": "TensorFlow Lite & Keras 3.x",
         "status": "Active & Ready"
     })
 
 @app.route('/predict', methods=['POST'])
 def predict():
     try:
+        runner = init_model_runner()
+        if runner is None:
+            return jsonify({"error": "AI Model Engine is initializing. Please try again in 5 seconds."}), 503
+
         img = None
         if 'file' in request.files and request.files['file'].filename != '':
             file = request.files['file']
@@ -308,7 +330,7 @@ def predict():
 
         # Preprocess and Predict
         tensor = preprocess_pil_image(img)
-        raw_pred = run_inference(tensor)
+        raw_pred = runner(tensor)
         
         # Format probabilities
         probabilities = {}
