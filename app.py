@@ -3,15 +3,19 @@ import io
 import base64
 import numpy as np
 from PIL import Image
-from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify
 
-# Configure TensorFlow / Keras environment
-os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+# Limit TensorFlow thread & memory overhead
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
+os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
+os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
+os.environ['OMP_NUM_THREADS'] = '1'
+os.environ['TF_NUM_INTRAOP_THREADS'] = '1'
+os.environ['TF_NUM_INTEROP_THREADS'] = '1'
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16 MB max
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
-# Class Names in exact model output index order
 CLASS_NAMES = [
     "Acne", 
     "Eczema", 
@@ -22,7 +26,6 @@ CLASS_NAMES = [
     "Normal Skin"
 ]
 
-# Clinical Metadata Knowledge Base
 DISEASE_METADATA = {
     "Acne": {
         "category": "Inflammatory / Bacterial Dermatosis",
@@ -62,7 +65,7 @@ DISEASE_METADATA = {
             "Maintain indoor humidity and manage emotional stress triggers.",
             "Use mild topical hydrocortisone under clinical guidance during acute flare-ups."
         ],
-        "clinical_advice": "Schedule an in-person dermatology visit if flare-ups disrupt sleep or if signs of secondary bacterial infection (honey-colored crusting) appear."
+        "clinical_advice": "Schedule an in-person dermatology visit if flare-ups disrupt sleep or if signs of secondary bacterial infection appear."
     },
     "Psoriasis": {
         "category": "Autoimmune Hyperproliferative Dermatosis",
@@ -79,10 +82,10 @@ DISEASE_METADATA = {
         "precautions": [
             "Keep skin deeply moisturized with heavy ointments or salicylic acid preparations.",
             "Avoid skin trauma, friction, cuts, or aggressive scrubbing (Koebner phenomenon).",
-            "Engage in sensible, controlled sun exposure (phototherapy benefit) while preventing sunburn.",
+            "Engage in sensible, controlled sun exposure while preventing sunburn.",
             "Adopt an anti-inflammatory diet and eliminate smoking and high alcohol intake."
         ],
-        "clinical_advice": "A board-certified dermatologist can evaluate systemic treatment options, including biologics, immunosuppressants, or targeted narrowband UVB therapy."
+        "clinical_advice": "A board-certified dermatologist can evaluate systemic treatment options, including biologics or targeted narrowband UVB therapy."
     },
     "Melanoma": {
         "category": "Malignant Melanocytic Neoplasm",
@@ -112,7 +115,7 @@ DISEASE_METADATA = {
         "overview": "Vitiligo is an acquired autoimmune condition where the immune system selectively destroys melanocytes, leading to chalky-white macules and patches of depigmentation.",
         "symptoms": [
             "Chalky-white macules and patches with distinct borders",
-            "Premature canities (whitening) of scalp hair, eyebrows, or beard",
+            "Premature whitening of scalp hair, eyebrows, or beard",
             "Depigmentation typically affecting periorificial and acral areas",
             "Absence of scaling, inflammation, or physical pain"
         ],
@@ -122,7 +125,7 @@ DISEASE_METADATA = {
             "Consider cosmetic camouflage pigments or specialized cover creams.",
             "Maintain comprehensive thyroid and autoimmune health screenings."
         ],
-        "clinical_advice": "Consult a dermatologist for repigmentation regimens, including topical calcineurin inhibitors, JAK inhibitors, or excimer laser phototherapy."
+        "clinical_advice": "Consult a dermatologist for repigmentation regimens, including topical calcineurin inhibitors or excimer laser phototherapy."
     },
     "Fungal Infection": {
         "category": "Infectious Superficial Mycosis (Tinea / Dermatophytosis)",
@@ -166,63 +169,68 @@ DISEASE_METADATA = {
     }
 }
 
-# Model Loader
-MODEL = None
+# Ultra-Lightweight Predictor Engine (TFLite first, Keras fallback)
+TFLITE_INTERPRETER = None
+KERAS_MODEL = None
 
-def load_ai_model():
-    global MODEL
-    if MODEL is not None:
-        return MODEL
+def get_tflite_predictor():
+    global TFLITE_INTERPRETER
+    if TFLITE_INTERPRETER is not None:
+        return TFLITE_INTERPRETER
     
-    model_paths = ["skin_disease_fixed.keras", "skin_disease_saved.keras"]
-    for path in model_paths:
+    tflite_file = "skin_disease_model.tflite"
+    if os.path.exists(tflite_file):
+        try:
+            import tensorflow as tf
+            interp = tf.lite.Interpreter(model_path=tflite_file, num_threads=1)
+            interp.allocate_tensors()
+            TFLITE_INTERPRETER = interp
+            print(f"Loaded ultra-lightweight TFLite model from {tflite_file}")
+            return TFLITE_INTERPRETER
+        except Exception as e:
+            print(f"TFLite initialization failed: {e}")
+    return None
+
+def get_keras_predictor():
+    global KERAS_MODEL
+    if KERAS_MODEL is not None:
+        return KERAS_MODEL
+    
+    for path in ["skin_disease_fixed.keras", "skin_disease_saved.keras"]:
         if os.path.exists(path):
             try:
                 import keras
-                MODEL = keras.models.load_model(path, compile=False)
-                print(f"Loaded model successfully from {path}")
-                return MODEL
+                KERAS_MODEL = keras.models.load_model(path, compile=False)
+                print(f"Loaded Keras model from {path}")
+                return KERAS_MODEL
             except Exception as e:
-                print(f"Error loading {path}: {e}")
-                
-    # Fallback to reconstructing if needed
-    try:
-        import tensorflow as tf
-        from tensorflow.keras import layers, models
-        base_model = tf.keras.applications.MobileNetV2(
-            input_shape=(224, 224, 3),
-            include_top=False,
-            weights='imagenet',
-            pooling='avg'
-        )
-        base_model.trainable = False
-        inputs = tf.keras.Input(shape=(224, 224, 3))
-        x = layers.Rescaling(1./255)(inputs)
-        x = base_model(x, training=False)
-        dense_layer = layers.Dense(256, activation='relu', name='dense')(x)
-        x = layers.Dropout(0.2, name='dropout')(dense_layer)
-        outputs = layers.Dense(7, activation='softmax', name='dense_1')(x)
-        MODEL = models.Model(inputs=inputs, outputs=outputs)
-        print("Reconstructed model architecture fallback")
-        return MODEL
-    except Exception as ex:
-        print("Fatal error initializing model:", ex)
-        return None
+                print(f"Keras load error for {path}: {e}")
+    return None
 
-# Preprocessing
+def run_inference(image_tensor: np.ndarray) -> np.ndarray:
+    # 1. Try TFLite (Uses <30MB RAM)
+    tflite = get_tflite_predictor()
+    if tflite is not None:
+        in_details = tflite.get_input_details()
+        out_details = tflite.get_output_details()
+        tflite.set_tensor(in_details[0]['index'], image_tensor)
+        tflite.invoke()
+        return tflite.get_tensor(out_details[0]['index'])[0]
+
+    # 2. Fallback to Keras Model
+    keras_m = get_keras_predictor()
+    if keras_m is not None:
+        return keras_m.predict(image_tensor, verbose=0)[0]
+
+    raise RuntimeError("No prediction engine available on server.")
+
 def preprocess_pil_image(img: Image.Image) -> np.ndarray:
-    # Ensure RGB
     if img.mode != 'RGB':
         img = img.convert('RGB')
     img = img.resize((224, 224), Image.Resampling.LANCZOS)
     arr = np.array(img, dtype=np.float32)
-    # The model already contains a Rescaling(1./255) layer or expects 0-255 / 0-1
-    # If the model has Rescaling(1./255), sending 0..255 float32 is converted to 0..1.
     arr = np.expand_dims(arr, axis=0)
     return arr
-
-# Initialize model at startup
-load_ai_model()
 
 @app.route('/')
 def index():
@@ -232,7 +240,7 @@ def index():
 def health():
     return jsonify({
         "status": "healthy",
-        "model_loaded": MODEL is not None,
+        "tflite_available": os.path.exists("skin_disease_model.tflite"),
         "classes_count": len(CLASS_NAMES)
     })
 
@@ -243,45 +251,37 @@ def get_disease_info():
 @app.route('/api/model-info', methods=['GET'])
 def get_model_info():
     return jsonify({
-        "model_name": "DermaScan-MobileNetV2 Transfer Neural Network",
+        "model_name": "DermaScan-MobileNetV2 Neural Network",
         "architecture": "MobileNetV2 + Deep Dense Classifier",
         "input_resolution": "224 x 224 x 3 (RGB)",
         "output_classes": CLASS_NAMES,
         "classes_count": len(CLASS_NAMES),
         "backbone": "Pre-trained ImageNet MobileNetV2 (1280 Features)",
         "classifier_head": "Dense(256, ReLU) -> Dropout(0.2) -> Dense(7, Softmax)",
-        "framework": "TensorFlow / Keras 3.x",
+        "framework": "TensorFlow Lite & Keras 3.x",
         "status": "Active & Ready"
     })
 
 @app.route('/predict', methods=['POST'])
 def predict():
     try:
-        model = load_ai_model()
-        if model is None:
-            return jsonify({"error": "AI Model not loaded on server."}), 500
-
         img = None
-        # Case 1: Form file upload
         if 'file' in request.files and request.files['file'].filename != '':
             file = request.files['file']
             img = Image.open(file.stream)
         elif 'image' in request.files and request.files['image'].filename != '':
             file = request.files['image']
             img = Image.open(file.stream)
-        # Case 2: Base64 data from webcam or sample
         elif request.is_json and 'image_base64' in request.json:
             b64_str = request.json['image_base64']
             if ',' in b64_str:
                 b64_str = b64_str.split(',')[1]
             img_bytes = base64.b64decode(b64_str)
             img = Image.open(io.BytesIO(img_bytes))
-        # Case 3: Sample disease name requested
         elif request.is_json and 'sample_name' in request.json:
             sample_name = request.json['sample_name'].lower().replace(" ", "_")
             sample_path = os.path.join(app.static_folder, 'samples', f"{sample_name}.jpg")
             if not os.path.exists(sample_path):
-                # Try generic matching
                 for f in os.listdir(os.path.join(app.static_folder, 'samples')):
                     if sample_name in f.lower():
                         sample_path = os.path.join(app.static_folder, 'samples', f)
@@ -295,7 +295,7 @@ def predict():
 
         # Preprocess and Predict
         tensor = preprocess_pil_image(img)
-        raw_pred = model.predict(tensor, verbose=0)[0]
+        raw_pred = run_inference(tensor)
         
         # Format probabilities
         probabilities = {}
@@ -311,14 +311,12 @@ def predict():
                 "color": DISEASE_METADATA.get(name, {}).get("theme_color", "#0ea5e9")
             })
 
-        # Sort breakdown by highest confidence
         prob_breakdown = sorted(prob_breakdown, key=lambda x: x["probability"], reverse=True)
 
         top_idx = int(np.argmax(raw_pred))
         top_disease = CLASS_NAMES[top_idx]
         top_confidence = round(float(raw_pred[top_idx]) * 100, 2)
 
-        # Get metadata
         meta = DISEASE_METADATA.get(top_disease, {
             "category": "Dermatological Condition",
             "severity": "Moderate",
@@ -347,6 +345,5 @@ def predict():
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
-    print(f"Starting DermaScan AI Web Application on http://127.0.0.1:{port}")
+    print(f"Starting DermaScan AI Web Application on http://0.0.0.0:{port}")
     app.run(host='0.0.0.0', port=port)
-
