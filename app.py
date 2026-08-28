@@ -193,7 +193,7 @@ def init_model_runner():
             return interp.get_tensor(out_idx)[0]
 
         MODEL_RUNNER = _predict_tflite_runtime
-        print("✅ Active Predictor: tflite_runtime (Lightweight <20MB RAM)")
+        print("Initialized TFLite via tflite_runtime (<20MB RAM)")
         return MODEL_RUNNER
     except Exception as e:
         print(f"tflite_runtime not loaded: {e}")
@@ -212,7 +212,7 @@ def init_model_runner():
             return interp.get_tensor(out_idx)[0]
 
         MODEL_RUNNER = _predict_litert
-        print("✅ Active Predictor: ai_edge_litert")
+        print("Initialized TFLite via ai_edge_litert")
         return MODEL_RUNNER
     except Exception as e:
         print(f"ai_edge_litert not loaded: {e}")
@@ -231,7 +231,7 @@ def init_model_runner():
             return interp.get_tensor(out_idx)[0]
 
         MODEL_RUNNER = _predict_tflite_tf
-        print("✅ Active Predictor: tensorflow.lite")
+        print("Initialized TFLite via tensorflow.lite")
         return MODEL_RUNNER
     except Exception as e:
         print(f"tensorflow.lite not loaded: {e}")
@@ -245,7 +245,7 @@ def init_model_runner():
             return k_model.predict(arr, verbose=0)[0]
 
         MODEL_RUNNER = _predict_keras
-        print("✅ Active Predictor: Keras Model")
+        print("Initialized Keras Model")
         return MODEL_RUNNER
     except Exception as e:
         print(f"Keras model not loaded: {e}")
