@@ -5,13 +5,11 @@ import numpy as np
 from PIL import Image
 from flask import Flask, render_template, request, jsonify
 
-# Limit TensorFlow thread & memory overhead
+# Environment setup for low-resource environments (Render Free Tier 512MB RAM)
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
 os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
 os.environ['OMP_NUM_THREADS'] = '1'
-os.environ['TF_NUM_INTRAOP_THREADS'] = '1'
-os.environ['TF_NUM_INTEROP_THREADS'] = '1'
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
@@ -169,60 +167,75 @@ DISEASE_METADATA = {
     }
 }
 
-# Ultra-Lightweight Predictor Engine (TFLite first, Keras fallback)
-TFLITE_INTERPRETER = None
-KERAS_MODEL = None
+# Ultra-Lightweight Predictor (Zero Heavy Imports, <25MB RAM)
+INTERPRETER = None
 
-def get_tflite_predictor():
-    global TFLITE_INTERPRETER
-    if TFLITE_INTERPRETER is not None:
-        return TFLITE_INTERPRETER
+def get_interpreter():
+    global INTERPRETER
+    if INTERPRETER is not None:
+        return INTERPRETER
     
-    tflite_file = "skin_disease_model.tflite"
-    if os.path.exists(tflite_file):
-        try:
-            import tensorflow as tf
-            interp = tf.lite.Interpreter(model_path=tflite_file, num_threads=1)
-            interp.allocate_tensors()
-            TFLITE_INTERPRETER = interp
-            print(f"Loaded ultra-lightweight TFLite model from {tflite_file}")
-            return TFLITE_INTERPRETER
-        except Exception as e:
-            print(f"TFLite initialization failed: {e}")
+    tflite_path = "skin_disease_model.tflite"
+    if not os.path.exists(tflite_path):
+        return None
+
+    # Priority 1: tflite_runtime (Minimal standalone C library, zero TF overhead)
+    try:
+        from tflite_runtime.interpreter import Interpreter
+        interp = Interpreter(model_path=tflite_path, num_threads=1)
+        interp.allocate_tensors()
+        INTERPRETER = interp
+        print("✅ Initialized TFLite via tflite-runtime (<20MB RAM)")
+        return INTERPRETER
+    except Exception:
+        pass
+
+    # Priority 2: ai_edge_litert
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+        interp = Interpreter(model_path=tflite_path, num_threads=1)
+        interp.allocate_tensors()
+        INTERPRETER = interp
+        print("✅ Initialized TFLite via ai_edge_litert")
+        return INTERPRETER
+    except Exception:
+        pass
+
+    # Priority 3: tensorflow.lite.python.interpreter
+    try:
+        from tensorflow.lite.python.interpreter import Interpreter
+        interp = Interpreter(model_path=tflite_path, num_threads=1)
+        interp.allocate_tensors()
+        INTERPRETER = interp
+        print("✅ Initialized TFLite via tensorflow.lite")
+        return INTERPRETER
+    except Exception:
+        pass
+
     return None
 
-def get_keras_predictor():
-    global KERAS_MODEL
-    if KERAS_MODEL is not None:
-        return KERAS_MODEL
-    
-    for path in ["skin_disease_fixed.keras", "skin_disease_saved.keras"]:
-        if os.path.exists(path):
-            try:
-                import keras
-                KERAS_MODEL = keras.models.load_model(path, compile=False)
-                print(f"Loaded Keras model from {path}")
-                return KERAS_MODEL
-            except Exception as e:
-                print(f"Keras load error for {path}: {e}")
-    return None
+# Pre-initialize interpreter at startup so first request has 0ms latency
+try:
+    get_interpreter()
+except Exception as e:
+    print("Warning during startup interpreter initialization:", e)
 
 def run_inference(image_tensor: np.ndarray) -> np.ndarray:
-    # 1. Try TFLite (Uses <30MB RAM)
-    tflite = get_tflite_predictor()
-    if tflite is not None:
-        in_details = tflite.get_input_details()
-        out_details = tflite.get_output_details()
-        tflite.set_tensor(in_details[0]['index'], image_tensor)
-        tflite.invoke()
-        return tflite.get_tensor(out_details[0]['index'])[0]
+    interp = get_interpreter()
+    if interp is not None:
+        in_details = interp.get_input_details()
+        out_details = interp.get_output_details()
+        interp.set_tensor(in_details[0]['index'], image_tensor)
+        interp.invoke()
+        return interp.get_tensor(out_details[0]['index'])[0]
 
-    # 2. Fallback to Keras Model
-    keras_m = get_keras_predictor()
-    if keras_m is not None:
-        return keras_m.predict(image_tensor, verbose=0)[0]
-
-    raise RuntimeError("No prediction engine available on server.")
+    # Fallback only if TFLite interpreter couldn't be created
+    try:
+        import keras
+        model = keras.models.load_model("skin_disease_fixed.keras", compile=False)
+        return model.predict(image_tensor, verbose=0)[0]
+    except Exception as e:
+        raise RuntimeError(f"Prediction engine initialization failed: {e}")
 
 def preprocess_pil_image(img: Image.Image) -> np.ndarray:
     if img.mode != 'RGB':
@@ -240,7 +253,7 @@ def index():
 def health():
     return jsonify({
         "status": "healthy",
-        "tflite_available": os.path.exists("skin_disease_model.tflite"),
+        "tflite_loaded": INTERPRETER is not None,
         "classes_count": len(CLASS_NAMES)
     })
 
@@ -252,13 +265,13 @@ def get_disease_info():
 def get_model_info():
     return jsonify({
         "model_name": "DermaScan-MobileNetV2 Neural Network",
-        "architecture": "MobileNetV2 + Deep Dense Classifier",
+        "architecture": "MobileNetV2 + Deep Dense Classifier (TFLite Optimized)",
         "input_resolution": "224 x 224 x 3 (RGB)",
         "output_classes": CLASS_NAMES,
         "classes_count": len(CLASS_NAMES),
         "backbone": "Pre-trained ImageNet MobileNetV2 (1280 Features)",
         "classifier_head": "Dense(256, ReLU) -> Dropout(0.2) -> Dense(7, Softmax)",
-        "framework": "TensorFlow Lite & Keras 3.x",
+        "framework": "TensorFlow Lite Engine",
         "status": "Active & Ready"
     })
 
